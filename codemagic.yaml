@@ -22,7 +22,7 @@ workflows:
           node --test tests/*.test.js
           rm -rf www && mkdir -p www
           cp index.html styles.css devine-ui.css brouille.css app.js devine-core.js devine-ui.js snd.js words-fr.js brouille-data.js brouille.js www/
-          cp -r audio fonts www/
+          cp -r audio audio-m4a fonts www/
       - name: Sync into the iOS project (Capacitor 8 uses Swift Package Manager, no CocoaPods)
         script: npx cap sync ios
       - name: Set up code signing
@@ -56,7 +56,7 @@ workflows:
           npm ci
           rm -rf www && mkdir -p www
           cp index.html styles.css devine-ui.css brouille.css app.js devine-core.js devine-ui.js snd.js words-fr.js brouille-data.js brouille.js www/
-          cp -r audio fonts www/
+          cp -r audio audio-m4a fonts www/
           npx cap sync ios
       - name: Build for the simulator
         script: |

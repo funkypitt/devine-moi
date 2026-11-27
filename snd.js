@@ -20,8 +20,34 @@ const SND = {
     stack: ['chips-stack-1', 'chips-stack-2'],
   },
   _MUSIC: 'music-lofi',
+  // iPhone: a web view plays Web Audio as "ambient" sound, which the ring/silent switch
+  // mutes entirely. Sounds and music are part of the game and have their own switch in
+  // the app, so the session is asked to be "playback": by the API that iOS 16.4+ has for
+  // it, and by a silent <audio> element that keeps looping, the hint older versions take
+  // (both are used: neither could be tried on a phone before release).
+  _quiet: null,
+  _iosAudible() {
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!ios) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    try {
+      // half a second of silence, 8 kHz mono 8-bit PCM, as a WAV file
+      const n = 4000, wav = new Uint8Array(44 + n), v = new DataView(wav.buffer);
+      const str = (o, s) => { for (let i = 0; i < s.length; i++) wav[o + i] = s.charCodeAt(i); };
+      str(0, 'RIFF'); v.setUint32(4, 36 + n, true); str(8, 'WAVEfmt '); v.setUint32(16, 16, true);
+      v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+      v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, 'data'); v.setUint32(40, n, true);
+      wav.fill(128, 44);
+      const a = document.createElement('audio');
+      a.setAttribute('playsinline', ''); a.loop = true;
+      a.src = URL.createObjectURL(new Blob([wav], {type: 'audio/wav'}));
+      const p = a.play(); if (p && p.catch) p.catch(() => {});
+      this._quiet = a;
+    } catch (e) {}
+  },
   init() {
     if (this._ctx) return;
+    this._iosAudible();
     this._ctx = new (window.AudioContext || window.webkitAudioContext)();
     this._musicGain = this._ctx.createGain(); this._musicGain.gain.value = 0.35;
     this._musicGain.connect(this._ctx.destination);
@@ -29,11 +55,22 @@ const SND = {
     this._sfxGain.connect(this._ctx.destination);
     for (const k in this._S) this._S[k].forEach(f => this._load(f));
   },
+  // Ogg Vorbis everywhere it decodes; iOS before 18.4 refuses it, so the iOS build also
+  // carries AAC copies in audio-m4a/ (built by tools/make_m4a.sh), used once Ogg has failed.
+  _m4a: false,
+  _fetch(path) {
+    return fetch(path)
+      .then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, ko) => {
+        // callback form: the only one old WebKit has; the promise form is covered too
+        const p = this._ctx.decodeAudioData(ab, ok, ko);
+        if (p && p.then) p.then(ok, ko);
+      }));
+  },
   _load(name) {
     if (this._buf[name] || this._loading[name]) return this._loading[name] || Promise.resolve(this._buf[name]);
-    this._loading[name] = fetch('audio/' + name + '.ogg')
-      .then(r => r.arrayBuffer())
-      .then(ab => this._ctx.decodeAudioData(ab))
+    const m4a = () => this._fetch('audio-m4a/' + name + '.m4a');
+    this._loading[name] = (this._m4a ? m4a() : this._fetch('audio/' + name + '.ogg').catch(() => { this._m4a = true; return m4a(); }))
       .then(b => { this._buf[name] = b; return b; })
       .catch(e => { console.warn('audio load failed', name, e); delete this._loading[name]; });
     return this._loading[name];
@@ -91,8 +128,11 @@ const SND = {
     return this._musicOn;
   },
   // Pause the loop when the app goes to the background, resume when it comes back.
-  suspend() { if (this._ctx && this._ctx.state === 'running') this._ctx.suspend(); },
-  resume() { if (this._ctx && this._ctx.state === 'suspended') this._ctx.resume(); },
+  suspend() { if (this._ctx && this._ctx.state === 'running') this._ctx.suspend(); if (this._quiet) this._quiet.pause(); },
+  resume() {
+    if (this._ctx && this._ctx.state === 'suspended') this._ctx.resume();
+    if (this._quiet) { const p = this._quiet.play(); if (p && p.catch) p.catch(() => {}); }
+  },
 
   // --- Devine-moi sound map (PLAN §A.8.2). The same methods are added to SND in 2P Games. ---
   key() { this._sfx(function () { this._play('click', 0.32, this._vary(1.15, 0.06)); }); },
