@@ -1,0 +1,43 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>audio diag</title>
+<body style="font:13px/1.35 -apple-system,monospace;margin:60px 10px 10px;background:#fff;color:#000">
+<pre id="o" style="white-space:pre-wrap;word-break:break-all"></pre>
+<script src="snd.js"></script>
+<script>
+// What does this WebKit do with our sounds? Shown on screen and posted to the server
+// (tools/audio-diag/serve.py prints it in the build log).
+const out = [];
+const say = (k, v) => { out.push(k + ': ' + v); document.getElementById('o').textContent = out.join('\n'); };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+function decode(ctx, path) {
+  return fetch(path).then(r => r.arrayBuffer().then(ab => new Promise(done => {
+    const t = setTimeout(() => done('NO ANSWER after 8 s (http ' + r.status + ', ' + ab.byteLength + ' bytes)'), 8000);
+    const ok = b => { clearTimeout(t); done('ok ' + b.duration.toFixed(2) + ' s, ' + b.numberOfChannels + ' ch'); };
+    const ko = e => { clearTimeout(t); done('REFUSED ' + (e && (e.name || e.message) || e)); };
+    try { const p = ctx.decodeAudioData(ab, ok, ko); if (p && p.then) p.then(ok, ko); } catch (e) { ko(e); }
+  }))).catch(e => 'FETCH FAILED ' + e);
+}
+(async () => {
+  say('ua', navigator.userAgent);
+  say('audioSession', navigator.audioSession ? 'present, type=' + navigator.audioSession.type : 'absent');
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC();
+  say('context at creation', ctx.state + ', ' + ctx.sampleRate + ' Hz');
+  say('ogg sfx', await decode(ctx, 'audio/click_001.ogg'));
+  say('m4a sfx', await decode(ctx, 'audio-m4a/click_001.m4a'));
+  say('ogg music', await decode(ctx, 'audio/music-lofi.ogg'));
+  say('m4a music', await decode(ctx, 'audio-m4a/music-lofi.m4a'));
+  try { await Promise.race([ctx.resume(), wait(2000)]); } catch (e) { say('resume error', e); }
+  say('context after resume() without a gesture', ctx.state);
+  // the app's own engine, as shipped
+  try {
+    SND.init();
+    await wait(6000);
+    say('SND buffers loaded', Object.keys(SND._buf).length + ' of ' + Object.values(SND._S).reduce((n, a) => n + a.length, 0) + ', m4a fallback=' + SND._m4a + ', state=' + SND._ctx.state);
+    say('audioSession after SND.init', navigator.audioSession ? navigator.audioSession.type : 'absent');
+  } catch (e) { say('SND.init error', e); }
+  say('done', new Date().toISOString());
+  fetch('/report', {method: 'POST', body: out.join('\n')}).catch(() => {});
+})();
+</script>

@@ -82,6 +82,56 @@ workflows:
     artifacts:
       - screenshots/*.png
 
+  # ── Diagnostic: what an older iOS WebKit does with the sounds ──
+  # No app build: the web files are served to Safari in a simulator of the wanted iOS
+  # version (same WebKit as the app's web view). The page tools/audio-diag/diag.html
+  # decodes one Ogg and one AAC file, runs the app's own sound engine and reports; the
+  # report is printed in this log and kept as an artifact with a screenshot.
+  ios-audio-diag:
+    name: "Diagnostic: sounds on an older iOS (simulator)"
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      xcode: latest
+      vars:
+        IOS_VERSION: "16.4"
+    scripts:
+      - name: Simulator runtime
+        script: |
+          #!/bin/bash
+          ls /Applications | grep -i xcode || true
+          xcrun simctl list runtimes
+          if ! xcrun simctl list runtimes | grep -q "iOS $IOS_VERSION"; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS_VERSION" || true
+            xcrun simctl list runtimes
+          fi
+      - name: Serve the page to Safari and collect the report
+        script: |
+          #!/bin/bash
+          set -e
+          rm -rf www && mkdir -p www
+          cp snd.js tools/audio-diag/diag.html www/
+          cp -r audio audio-m4a www/
+          python3 tools/audio-diag/serve.py www > serve.log 2>&1 &
+          RT=$(xcrun simctl list runtimes | grep "iOS $IOS_VERSION" | head -1 | sed -E 's/.* (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]*).*/\1/')
+          if [ -z "$RT" ]; then echo "no iOS $IOS_VERSION runtime on this machine"; RT=$(xcrun simctl list runtimes | grep "^iOS" | head -1 | sed -E 's/.* (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]*).*/\1/'); fi
+          echo "runtime: $RT"
+          TYPE=$(xcrun simctl list devicetypes | grep -F "iPhone 14 (" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/')
+          UDID=$(xcrun simctl create diag "$TYPE" "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20
+          xcrun simctl openurl "$UDID" "http://127.0.0.1:8123/diag.html"
+          mkdir -p diag
+          for i in 1 2 3 4 5 6; do sleep 10; [ -f audio-diag-report.txt ] && break; done
+          sleep 3
+          xcrun simctl io "$UDID" screenshot diag/screen.png || true
+          cat serve.log
+          cp audio-diag-report.txt diag/ 2>/dev/null || echo "NO REPORT RECEIVED"
+          xcrun simctl shutdown "$UDID"
+    artifacts:
+      - diag/*
+
   # One-off helper: registers the bundle id at Apple and creates its App Store
   # provisioning profile, signed with the distribution certificate Codemagic holds.
   # Then: Settings → Code signing identities → iOS provisioning profiles →
