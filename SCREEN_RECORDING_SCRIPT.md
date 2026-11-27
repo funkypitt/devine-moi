@@ -1,7 +1,7 @@
 # Script de l'enregistrement d'écran pour App Review (60–90 s)
 
 ## Avant de filmer
-- iPhone physique, iOS à jour, Devine-moi 1.1.1 (4) installé via TestFlight.
+- iPhone physique, iOS à jour, Devine-moi 1.1.2 (5) installé via TestFlight.
 - Ajouter « Enregistrement de l'écran » au Centre de contrôle (Réglages → Centre de contrôle).
 - Mode Ne pas déranger activé (pas de notifications à l'écran), batterie et réseau visibles sans importance.
 - Idéalement, une partie du jour pas encore jouée (sinon montrer le résultat déjà obtenu, c'est acceptable).
