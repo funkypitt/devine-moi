@@ -39,9 +39,23 @@ const SND = {
   // Ogg Vorbis everywhere it decodes; iOS before 18.4 refuses it, so the iOS build also
   // carries AAC copies in audio-m4a/ (built by tools/make_m4a.sh), used once Ogg has failed.
   _m4a: false,
-  _fetch(path) {
+  // The app's own files: fetch, then XMLHttpRequest. On iOS 16 the app's file scheme answers
+  // fetch with status 0 (the <audio> element reads the same file fine); XHR gets the bytes.
+  _bytes(path) {
+    const xhr = () => new Promise((ok, ko) => {
+      const x = new XMLHttpRequest();
+      x.open('GET', path); x.responseType = 'arraybuffer';
+      x.onload = () => (x.response && x.response.byteLength && (x.status === 200 || x.status === 0))
+        ? ok(x.response) : ko(new Error(path + ' xhr ' + x.status));
+      x.onerror = () => ko(new Error(path + ' xhr error'));
+      x.send();
+    });
     return fetch(path)
       .then(r => { if (!r.ok) throw new Error(path + ' ' + r.status); return r.arrayBuffer(); })
+      .then(ab => ab.byteLength ? ab : xhr(), () => xhr());
+  },
+  _fetch(path) {
+    return this._bytes(path)
       .then(ab => new Promise((ok, ko) => {
         // callback form: the only one old WebKit has; the promise form is covered too
         const p = this._ctx.decodeAudioData(ab, ok, ko);
