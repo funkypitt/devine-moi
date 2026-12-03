@@ -1,4 +1,4 @@
-# Devine-moi 1.1.2 (5) – Notes for App Review
+# Devine-moi 1.1.3 (6) – Notes for App Review
 
 ## Purpose and audience
 Devine-moi is a free, offline French word game with two daily puzzles:
@@ -22,7 +22,7 @@ None. The app makes no network requests: no backend, analytics, advertising, cra
 ## Regional differences
 The app works identically in every country and region; there is no region-specific content or behaviour. The user interface is in French only. The keyboard layout (AZERTY/QWERTZ/QWERTY) is chosen automatically from the device locale and can be changed in Réglages.
 
-[CHOOSE: "The app is not distributed in mainland China." OR "For mainland China, [security assessment / required information]."] (Suggested default: remove mainland China from availability.)
+The app is not distributed in mainland China (it is offered in French-speaking countries).
 
 ## Third-party material
 All bundled third-party material is used under open licences:
