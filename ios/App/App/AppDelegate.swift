@@ -47,3 +47,22 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// The scene life cycle is required for apps built with the iOS 27 SDK: without it iOS
+// ends the app at launch. The window comes from Main.storyboard (see Info.plist,
+// UIApplicationSceneManifest); links that open the app are handed to Capacitor as before.
+class SceneDelegate: UIResponder, UIWindowSceneDelegate {
+
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
+        for context in URLContexts {
+            _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, open: context.url, options: [:])
+        }
+    }
+
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        _ = ApplicationDelegateProxy.shared.application(UIApplication.shared, continue: userActivity, restorationHandler: { _ in })
+    }
+
+}
