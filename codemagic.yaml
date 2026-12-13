@@ -131,7 +131,7 @@ workflows:
           xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/App.app
           xcrun simctl launch "$UDID" "$BUNDLE" || echo "LAUNCH COMMAND FAILED"
           for t in 3 10 25; do
-            sleep $([ $t = 3 ] && echo 3 || [ $t = 10 ] && echo 7 || echo 15)
+            case $t in 3) sleep 3;; 10) sleep 7;; *) sleep 15;; esac
             xcrun simctl io "$UDID" screenshot "diag/at-${t}s.png" || true
             if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then echo "=== at ${t}s: process ALIVE"; else echo "=== at ${t}s: process GONE"; fi
           done
