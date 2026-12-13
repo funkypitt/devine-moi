@@ -121,8 +121,12 @@ workflows:
           BUNDLE=com.freedomfighter.devinemoi
           RT=$(xcrun simctl list runtimes | grep "iOS $IOS_VERSION" | head -1 | sed -E 's/.* (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]*).*/\1/')
           echo "runtime: $RT"
-          test -n "$RT" || { echo "NO iOS $IOS_VERSION RUNTIME"; exit 1; }
-          TYPE=$(xcrun simctl list devicetypes | grep -F "iPhone 14 (" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/')
+          if [ -z "$RT" ]; then
+            echo "NO iOS $IOS_VERSION RUNTIME: falling back to the newest one installed"
+            RT=$(xcrun simctl list runtimes | grep "^iOS" | tail -1 | sed -E 's/.* (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]*).*/\1/')
+            echo "runtime: $RT"
+          fi
+          TYPE=$(xcrun simctl list devicetypes | grep -E "iPhone (14|16|17) \(" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/')
           UDID=$(xcrun simctl create diag "$TYPE" "$RT")
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
