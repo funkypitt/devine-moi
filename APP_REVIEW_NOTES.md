@@ -1,4 +1,4 @@
-# Devine-moi 1.1.3 (6) – Notes for App Review
+# Devine-moi 1.1.4 (7) – Notes for App Review
 
 ## Purpose and audience
 Devine-moi is a free, offline French word game with two daily puzzles:
