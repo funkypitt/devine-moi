@@ -82,6 +82,73 @@ workflows:
     artifacts:
       - screenshots/*.png
 
+  # ── Diagnostic: does the app start on an older iOS? ──
+  # Builds the app for the simulator, launches it on the wanted iOS version, then reports
+  # whether the process is still alive, with a screenshot, the app's log and any crash report.
+  ios-launch-diag:
+    name: "Diagnostic: launch on an older iOS (simulator)"
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 22
+      xcode: latest
+      vars:
+        IOS_VERSION: "16.4"
+    scripts:
+      - name: Web app
+        script: |
+          set -e
+          npm ci
+          rm -rf www && mkdir -p www
+          cp index.html styles.css devine-ui.css brouille.css app.js devine-core.js devine-ui.js snd.js words-fr.js brouille-data.js brouille.js www/
+          cp -r audio audio-m4a fonts www/
+          npx cap sync ios
+      - name: Build for the simulator
+        script: |
+          set -e -o pipefail
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -derivedDataPath build/sim CODE_SIGNING_ALLOWED=NO build | tail -20
+      - name: Simulator runtime
+        script: |
+          #!/bin/bash
+          if ! xcrun simctl list runtimes | grep -q "iOS $IOS_VERSION"; then
+            xcodebuild -downloadPlatform iOS -buildVersion "$IOS_VERSION" || true
+          fi
+          xcrun simctl list runtimes
+      - name: Launch and report
+        script: |
+          #!/bin/bash
+          BUNDLE=com.freedomfighter.devinemoi
+          RT=$(xcrun simctl list runtimes | grep "iOS $IOS_VERSION" | head -1 | sed -E 's/.* (com\.apple\.CoreSimulator\.SimRuntime\.[^ ]*).*/\1/')
+          echo "runtime: $RT"
+          test -n "$RT" || { echo "NO iOS $IOS_VERSION RUNTIME"; exit 1; }
+          TYPE=$(xcrun simctl list devicetypes | grep -F "iPhone 14 (" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/')
+          UDID=$(xcrun simctl create diag "$TYPE" "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          sleep 20
+          mkdir -p diag
+          xcrun simctl install "$UDID" build/sim/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$UDID" "$BUNDLE" || echo "LAUNCH COMMAND FAILED"
+          for t in 3 10 25; do
+            sleep $([ $t = 3 ] && echo 3 || [ $t = 10 ] && echo 7 || echo 15)
+            xcrun simctl io "$UDID" screenshot "diag/at-${t}s.png" || true
+            if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE"; then echo "=== at ${t}s: process ALIVE"; else echo "=== at ${t}s: process GONE"; fi
+          done
+          echo "=== app log (last lines)"
+          xcrun simctl spawn "$UDID" log show --last 3m --style compact \
+            --predicate 'process == "App" OR (process CONTAINS "WebContent" AND messageType >= 16) OR eventMessage CONTAINS "devinemoi"' > diag/log.txt 2>&1 || true
+          grep -v "^Timestamp" diag/log.txt | grep -i -E "error|crash|fatal|exception|terminat|⚡|abort|killed|unable|fail" | tail -150
+          echo "=== crash reports"
+          ls -la ~/Library/Logs/DiagnosticReports/ 2>/dev/null | tail -20
+          for f in ~/Library/Logs/DiagnosticReports/App*.ips ~/Library/Logs/DiagnosticReports/*WebContent*.ips; do
+            [ -f "$f" ] || continue
+            cp "$f" diag/; echo "--- $f"; head -c 6000 "$f"; echo
+          done
+          xcrun simctl shutdown "$UDID"
+    artifacts:
+      - diag/*
+
   # ── Diagnostic: what an older iOS WebKit does with the sounds ──
   # No app build: the web files are served to Safari in a simulator of the wanted iOS
   # version (same WebKit as the app's web view). The page tools/audio-diag/diag.html
