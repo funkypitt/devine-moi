@@ -20,13 +20,32 @@ const SND = {
     stack: ['chips-stack-1', 'chips-stack-2'],
   },
   _MUSIC: 'music-lofi',
-  // iPhone: sounds stay "ambient", the usual choice for a game: the ring/silent switch
-  // mutes them and music from another app keeps playing. This is what a web view does
-  // by itself for Web Audio; saying so keeps it that way (iOS 16.4+ has the API).
+  // Native iOS audio bridge (AVAudioEngine + AVAudioPlayer in AppDelegate.swift).
+  // Bypasses WKWebView Web Audio, which randomly stalls or mutes on recent iOS versions.
+  _native() {
+    return typeof window !== 'undefined' && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.nativeAudio || null;
+  },
+  _preloaded: false,
+  // iPhone (Web Audio fallback): sounds stay "ambient", the usual choice for a game:
+  // the ring/silent switch mutes them and music from another app keeps playing.
   _iosAmbient() {
     try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
   },
+  _ensureRunning() {
+    if (this._ctx && this._ctx.state !== 'running') {
+      try { this._ctx.resume(); } catch (e) {}
+    }
+  },
   init() {
+    const nat = this._native();
+    if (nat) {
+      if (this._preloaded) return;
+      this._preloaded = true;
+      const names = [];
+      for (const k in this._S) this._S[k].forEach(f => names.push(f));
+      try { nat.postMessage({ cmd: 'preload', names }); } catch (e) {}
+      return;
+    }
     if (this._ctx) return;
     this._iosAmbient();
     this._ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -73,7 +92,19 @@ const SND = {
   _play(set, vol, rate, at) {
     const files = this._S[set]; if (!files) return;
     const name = files[Math.floor(Math.random() * files.length)];
-    const b = this._buf[name]; if (!b) { this._load(name); return; }
+    const nat = this._native();
+    if (nat) {
+      const v = (vol == null ? 1 : vol) * 0.7;
+      try { nat.postMessage({ cmd: 'play', name, vol: v, rate: rate || 1, at: at || 0 }); } catch (e) {}
+      return;
+    }
+    let b = this._buf[name];
+    if (!b) {
+      this._load(name);
+      const alt = files.find(f => this._buf[f]);
+      if (!alt) return;
+      b = this._buf[alt];
+    }
     const src = this._ctx.createBufferSource(); src.buffer = b;
     src.playbackRate.value = rate || 1;
     const g = this._ctx.createGain(); g.gain.value = vol == null ? 1 : vol;
@@ -83,7 +114,7 @@ const SND = {
   _vary(base, spread) { return (base || 1) * (1 + (Math.random() * 2 - 1) * (spread == null ? 0.06 : spread)); },
   _sfx(fn) {
     if (!this._sfxOn) return;
-    try { this.init(); if (this._ctx.state === 'suspended') this._ctx.resume(); fn.call(this); } catch (e) {}
+    try { this.init(); this._ensureRunning(); fn.call(this); } catch (e) {}
   },
   sfxToggle(on) {
     this._sfxOn = on; try { localStorage.setItem('dm-sfx', on ? 'on' : 'off'); } catch (e) {}
@@ -93,8 +124,13 @@ const SND = {
   musicStart() {
     if (!this._musicOn || this._playing) return;
     try { this.init(); } catch (e) { return; }
-    if (this._ctx.state === 'suspended') this._ctx.resume();
+    this._ensureRunning();
     this._playing = true;
+    const nat = this._native();
+    if (nat) {
+      try { nat.postMessage({ cmd: 'musicStart', name: this._MUSIC, vol: 0.35, fade: 2.5 }); } catch (e) {}
+      return;
+    }
     const token = {}; this._musicToken = token;
     this._load(this._MUSIC).then(b => {
       if (!b || !this._playing || this._musicToken !== token) return;
@@ -108,6 +144,11 @@ const SND = {
   },
   musicStop() {
     this._playing = false; this._musicToken = null;
+    const nat = this._native();
+    if (nat) {
+      try { nat.postMessage({ cmd: 'musicStop', fade: 0.6 }); } catch (e) {}
+      return;
+    }
     const m = this._musicSrc; this._musicSrc = null;
     if (m) {
       const t = this._ctx.currentTime;
@@ -123,8 +164,16 @@ const SND = {
     return this._musicOn;
   },
   // Pause the loop when the app goes to the background, resume when it comes back.
-  suspend() { if (this._ctx && this._ctx.state === 'running') this._ctx.suspend(); },
-  resume() { if (this._ctx && this._ctx.state === 'suspended') this._ctx.resume(); },
+  suspend() {
+    const nat = this._native();
+    if (nat) { try { nat.postMessage({ cmd: 'suspend' }); } catch (e) {} return; }
+    if (this._ctx && this._ctx.state === 'running') this._ctx.suspend();
+  },
+  resume() {
+    const nat = this._native();
+    if (nat) { try { nat.postMessage({ cmd: 'resume' }); } catch (e) {} return; }
+    this._ensureRunning();
+  },
 
   // --- Devine-moi sound map (PLAN §A.8.2). The same methods are added to SND in 2P Games. ---
   key() { this._sfx(function () { this._play('click', 0.32, this._vary(1.15, 0.06)); }); },
@@ -144,3 +193,8 @@ const SND = {
   streak() { this._sfx(function () { this._play('stack', 0.6); }); },
   turn() { this._sfx(function () { this._play('pop', 0.5, 1); this._play('pop', 0.5, 1.25, 0.09); }); },
 };
+if (typeof document !== 'undefined') {
+  ['pointerdown', 'touchend', 'click'].forEach(ev =>
+    document.addEventListener(ev, () => SND._ensureRunning(), { capture: true, passive: true })
+  );
+}
