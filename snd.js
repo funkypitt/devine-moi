@@ -166,12 +166,14 @@ const SND = {
   // Pause the loop when the app goes to the background, resume when it comes back.
   suspend() {
     const nat = this._native();
-    if (nat) { try { nat.postMessage({ cmd: 'suspend' }); } catch (e) {} return; }
+    // Native audio follows the app life cycle by itself (AppDelegate.swift). Nothing is sent
+    // from here: a page reload fires pagehide with no resume after it, and would leave it mute.
+    if (nat) return;
     if (this._ctx && this._ctx.state === 'running') this._ctx.suspend();
   },
   resume() {
     const nat = this._native();
-    if (nat) { try { nat.postMessage({ cmd: 'resume' }); } catch (e) {} return; }
+    if (nat) return;
     this._ensureRunning();
   },
 

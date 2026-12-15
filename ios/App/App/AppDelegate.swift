@@ -64,9 +64,10 @@ final class NativeAudio: NSObject, WKScriptMessageHandler {
 
     private func ensureEngineRunning() -> Bool {
         guard active else { return false }
-        configureSession()
         setupEngineIfNeeded()
         if !engine.isRunning {
+            // Only here: activating the session blocks the main thread, not to be done at every sound.
+            configureSession()
             do {
                 engine.prepare()
                 try engine.start()
@@ -292,10 +293,6 @@ final class NativeAudio: NSObject, WKScriptMessageHandler {
         case "musicStop":
             let fade = (body["fade"] as? NSNumber)?.doubleValue ?? 0.6
             musicStop(fade: fade)
-        case "suspend":
-            handleWillResignActive()
-        case "resume":
-            handleDidBecomeActive()
         default:
             break
         }
