@@ -1,1 +1,1 @@
-Première version sur l'App Store.
+Mot brouillé : les lettres sont disposées en couronne autour du bouton Mélanger ; on peut aussi choisir la case où poser une lettre ou déplacer les lettres en les faisant glisser.

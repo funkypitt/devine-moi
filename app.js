@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const C = DevineCore, UI = DevineUI, W = C.prepare(window.DEVINE_WORDS);
-  const EPOCH = W.epoch, ROWS = 6, VERSION = '1.1.0';
+  const EPOCH = W.epoch, ROWS = 6, VERSION = '1.1.6';
   const $ = id => document.getElementById(id);
   const P = 'dm:v1:';
   const store = {

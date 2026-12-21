@@ -1,0 +1,1 @@
+Scrambled word: letters are arranged in a ring around the Shuffle button; tap any empty slot to choose where to place a letter, or drag tiles to move and swap them.
